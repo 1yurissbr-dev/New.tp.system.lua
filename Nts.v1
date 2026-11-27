@@ -1,0 +1,422 @@
+
+-- NEW TP SYSTEM | HARVEST V2 FLIGHT
+local Players = game:GetService("Players")
+local UIS = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local player = Players.LocalPlayer
+
+local gui = Instance.new("ScreenGui")
+gui.Name = "NewTPSystem"
+gui.ResetOnSpawn = false
+gui.Parent = (gethui and gethui()) or game:GetService("CoreGui")
+
+local targetPos
+local flightConnection, flightModel
+local flying = false
+local currentTab = "Principal"
+
+local function new(class, props, parent)
+    local obj = Instance.new(class)
+    for k,v in pairs(props) do obj[k] = v end
+    obj.Parent = parent
+    return obj
+end
+
+local function corner(obj, radius)
+    new("UICorner",{CornerRadius=UDim.new(0,radius)},obj)
+end
+
+local function stroke(obj,color,thickness)
+    new("UIStroke",{Color=color,Thickness=thickness or 1},obj)
+end
+
+local function stopFlight()
+    if flightConnection then
+        flightConnection:Disconnect()
+        flightConnection = nil
+    end
+    if flightModel then
+        for _,v in ipairs(flightModel:GetDescendants()) do
+            if v:IsA("BasePart") then
+                v.AssemblyLinearVelocity = Vector3.zero
+                v.AssemblyAngularVelocity = Vector3.zero
+            end
+        end
+    end
+    flightModel = nil
+    flying = false
+end
+
+local function getVehicle()
+    local char = player.Character
+    local hum = char and char:FindFirstChildOfClass("Humanoid")
+    local seat = hum and hum.SeatPart
+    if not seat then return end
+    return seat:FindFirstAncestorOfClass("Model")
+end
+
+local function flyTo(target)
+    stopFlight()
+
+    local car = getVehicle()
+    if not car or not target then return end
+
+    flightModel = car
+    flying = true
+
+    local start = car:GetPivot()
+    local raised = start.Position + Vector3.new(0,25,0)
+    local delta = target - raised
+
+    if delta.Magnitude < 0.1 then
+        stopFlight()
+        return
+    end
+
+    local destination = target - delta.Unit * 3
+    car:PivotTo(CFrame.new(raised) * start.Rotation)
+
+    local phase = "turn"
+    local currentRotation = car:GetPivot().Rotation
+
+    flightConnection = RunService.Heartbeat:Connect(function(dt)
+        if not car.Parent then
+            stopFlight()
+            return
+        end
+
+        local pivot = car:GetPivot()
+        local pos = pivot.Position
+
+        if phase == "turn" then
+            local direction = target - pos
+            if direction.Magnitude < 0.1 then
+                phase = "fly"
+                return
+            end
+
+            local goal = CFrame.lookAt(pos,target).Rotation
+            currentRotation = currentRotation:Lerp(
+                goal, math.clamp(dt*5,0,1)
+            )
+            car:PivotTo(CFrame.new(pos)*currentRotation)
+
+            if currentRotation.LookVector:Dot(direction.Unit) > 0.999 then
+                phase = "fly"
+            end
+
+        elseif phase == "fly" then
+            local difference = destination-pos
+
+            if difference.Magnitude <= 2 then
+                phase = "hold"
+                car:PivotTo(CFrame.new(destination)*currentRotation)
+            else
+                local nextPos = pos + difference.Unit *
+                    math.min(9999*dt,difference.Magnitude)
+                car:PivotTo(CFrame.new(nextPos)*currentRotation)
+            end
+
+        elseif phase == "hold" then
+            car:PivotTo(CFrame.new(destination)*currentRotation)
+            for _,v in ipairs(car:GetDescendants()) do
+                if v:IsA("BasePart") then
+                    v.AssemblyLinearVelocity = Vector3.zero
+                    v.AssemblyAngularVelocity = Vector3.zero
+                end
+            end
+        end
+    end)
+end
+
+-- PAINEL
+local panel = new("Frame",{
+    Size=UDim2.fromOffset(550,300),
+    Position=UDim2.new(0.5,-275,0.5,-150),
+    BackgroundColor3=Color3.fromRGB(16,20,18),
+    BorderSizePixel=0,
+    Active=true
+},gui)
+corner(panel,10)
+stroke(panel,Color3.fromRGB(57,255,20),2)
+
+local header = new("Frame",{
+    Size=UDim2.new(1,-20,0,55),
+    Position=UDim2.fromOffset(10,5),
+    BackgroundTransparency=1
+},panel)
+
+local title = new("TextLabel",{
+    Size=UDim2.fromOffset(150,30),
+    Position=UDim2.fromOffset(0,5),
+    BackgroundTransparency=1,
+    Text="New TP system!",
+    RichText=true,
+    TextSize=19,
+    Font=Enum.Font.GothamBold,
+    TextXAlignment=Enum.TextXAlignment.Left
+},header)
+
+title.Text =
+    '<font color="#FFFF00">New</font> '..
+    '<font color="#FF9500">TP</font> '..
+    '<font color="#FF6000">system!</font>'
+
+local function gradientBar(parent,y)
+    local bar = new("Frame",{
+        Size=UDim2.new(1,0,0,4),
+        Position=UDim2.fromOffset(0,y),
+        BorderSizePixel=0
+    },parent)
+    new("UIGradient",{
+        Color=ColorSequence.new({
+            ColorSequenceKeypoint.new(0,Color3.fromRGB(119,119,0)),
+            ColorSequenceKeypoint.new(0.35,Color3.fromRGB(187,102,0)),
+            ColorSequenceKeypoint.new(0.7,Color3.fromRGB(238,51,0)),
+            ColorSequenceKeypoint.new(1,Color3.fromRGB(170,34,34))
+        })
+    },bar)
+end
+
+local titleFrame = new("Frame",{
+    Size=UDim2.fromOffset(150,38),
+    BackgroundTransparency=1
+},header)
+title.Parent = titleFrame
+title.Position = UDim2.fromOffset(0,4)
+gradientBar(titleFrame,0)
+gradientBar(titleFrame,34)
+stroke(titleFrame,Color3.fromRGB(255,149,0),1)
+
+local minimize = new("TextButton",{
+    Size=UDim2.fromOffset(60,40),
+    Position=UDim2.new(1,-60,0,0),
+    BackgroundColor3=Color3.fromRGB(37,43,42),
+    Text="−",
+    TextColor3=Color3.new(1,1,1),
+    TextSize=28,
+    Font=Enum.Font.GothamBold
+},header)
+corner(minimize,5)
+
+local tabs = new("Frame",{
+    Size=UDim2.new(1,-20,0,35),
+    Position=UDim2.fromOffset(10,62),
+    BackgroundTransparency=1
+},panel)
+
+local function tabButton(name,x,width)
+    local b = new("TextButton",{
+        Size=UDim2.fromOffset(width,35),
+        Position=UDim2.fromOffset(x,0),
+        BackgroundColor3=Color3.fromRGB(41,45,43),
+        Text=name,
+        TextColor3=Color3.fromRGB(210,210,210),
+        TextSize=13,
+        Font=Enum.Font.GothamBold
+    },tabs)
+    corner(b,6)
+    return b
+end
+
+local principal = tabButton("Principal",0,75)
+local settings = tabButton("Configurações",83,110)
+
+local content = new("Frame",{
+    Size=UDim2.new(1,-20,1,-112),
+    Position=UDim2.fromOffset(10,105),
+    BackgroundTransparency=1
+},panel)
+
+local tp = new("TextButton",{
+    Size=UDim2.fromOffset(150,150),
+    Position=UDim2.new(0.5,-75,0.5,-75),
+    BackgroundColor3=Color3.fromRGB(23,59,39),
+    Text="TP\nINICIAR",
+    TextColor3=Color3.fromRGB(255,255,255),
+    TextSize=21,
+    Font=Enum.Font.GothamBold,
+    TextWrapped=true
+},content)
+corner(tp,9)
+stroke(tp,Color3.fromRGB(57,255,20),2)
+
+local copy = new("TextButton",{
+    Size=UDim2.fromOffset(130,32),
+    Position=UDim2.fromOffset(5,5),
+    BackgroundColor3=Color3.fromRGB(35,45,40),
+    Text="COPIAR POSIÇÃO",
+    TextColor3=Color3.new(1,1,1),
+    TextSize=11,
+    Font=Enum.Font.GothamBold
+},content)
+corner(copy,5)
+
+local exit = new("TextButton",{
+    Size=UDim2.fromOffset(110,42),
+    Position=UDim2.new(0.5,-55,0.5,-21),
+    BackgroundColor3=Color3.fromRGB(74,23,23),
+    Text="ENCERRAR",
+    TextColor3=Color3.fromRGB(255,85,85),
+    TextSize=14,
+    Font=Enum.Font.GothamBold,
+    Visible=false
+},content)
+corner(exit,7)
+stroke(exit,Color3.fromRGB(255,56,56),1)
+
+local function showTab(tab)
+    currentTab = tab
+    local main = tab == "Principal"
+
+    tp.Visible = main
+    copy.Visible = main
+    exit.Visible = not main
+
+    principal.BackgroundColor3 = main
+        and Color3.fromRGB(23,107,53)
+        or Color3.fromRGB(41,45,43)
+
+    settings.BackgroundColor3 = not main
+        and Color3.fromRGB(23,107,53)
+        or Color3.fromRGB(41,45,43)
+end
+
+principal.MouseButton1Click:Connect(function()
+    showTab("Principal")
+end)
+
+settings.MouseButton1Click:Connect(function()
+    showTab("Configurações")
+end)
+
+copy.MouseButton1Click:Connect(function()
+    local char = player.Character
+    local root = char and char:FindFirstChild("HumanoidRootPart")
+    if not root then return end
+
+    targetPos = root.Position
+    local value = string.format("%.2f, %.2f, %.2f",
+        targetPos.X,targetPos.Y,targetPos.Z)
+
+    if setclipboard then
+        pcall(setclipboard,value)
+    end
+
+    copy.Text = "POSIÇÃO COPIADA!"
+    task.delay(1.2,function()
+        if copy.Parent then copy.Text = "COPIAR POSIÇÃO" end
+    end)
+end)
+
+tp.MouseButton1Click:Connect(function()
+    if flying then
+        stopFlight()
+        tp.Text = "TP\nINICIAR"
+    elseif targetPos then
+        if not getVehicle() then
+            tp.Text = "ENTRE NO VEÍCULO"
+            task.delay(1.2,function()
+                if tp.Parent then tp.Text = "TP\nINICIAR" end
+            end)
+            return
+        end
+        flyTo(targetPos)
+        tp.Text = "TP\nDESLIGAR"
+    else
+        tp.Text = "COPIE UMA POSIÇÃO"
+        task.delay(1.2,function()
+            if tp.Parent then tp.Text = "TP\nINICIAR" end
+        end)
+    end
+end)
+
+exit.MouseButton1Click:Connect(function()
+    stopFlight()
+    gui:Destroy()
+end)
+
+-- BOTÃO MÓVEL G
+local openButton = new("TextButton",{
+    Size=UDim2.fromOffset(45,45),
+    Position=UDim2.new(0,20,0.5,-22),
+    BackgroundColor3=Color3.fromRGB(16,26,53),
+    Text="G",
+    TextColor3=Color3.fromRGB(22,139,255),
+    TextSize=25,
+    Font=Enum.Font.GothamBold,
+    Visible=false,
+    Active=true
+},gui)
+corner(openButton,9)
+stroke(openButton,Color3.fromRGB(22,139,255),2)
+openButton.Draggable = true
+
+local function openPanel()
+    panel.Visible = true
+    openButton.Visible = false
+end
+
+local function minimizePanel()
+    panel.Visible = false
+    openButton.Visible = true
+end
+
+minimize.MouseButton1Click:Connect(minimizePanel)
+openButton.MouseButton1Click:Connect(openPanel)
+
+-- ATALHOS
+UIS.InputBegan:Connect(function(input,processed)
+    if processed then return end
+
+    if input.KeyCode == Enum.KeyCode.LeftAlt
+    or input.KeyCode == Enum.KeyCode.RightAlt then
+        if panel.Visible then
+            minimizePanel()
+        else
+            openPanel()
+        end
+        return
+    end
+
+    if not panel.Visible then return end
+
+    if input.KeyCode == Enum.KeyCode.One then
+        showTab("Principal")
+    elseif input.KeyCode == Enum.KeyCode.Two then
+        showTab("Configurações")
+    end
+end)
+
+-- ARRASTAR PAINEL
+local dragging,dragStart,startPos
+header.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = true
+        dragStart = input.Position
+        startPos = panel.Position
+    end
+end)
+
+UIS.InputChanged:Connect(function(input)
+    if dragging and (
+        input.UserInputType == Enum.UserInputType.MouseMovement
+        or input.UserInputType == Enum.UserInputType.Touch
+    ) then
+        local d = input.Position-dragStart
+        panel.Position = UDim2.new(
+            startPos.X.Scale,startPos.X.Offset+d.X,
+            startPos.Y.Scale,startPos.Y.Offset+d.Y
+        )
+    end
+end)
+
+UIS.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1
+    or input.UserInputType == Enum.UserInputType.Touch then
+        dragging = false
+    end
+end)
+
+showTab("Principal")
